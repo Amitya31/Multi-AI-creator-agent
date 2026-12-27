@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { fetchTaskDetails } from "@/lib/api/task-details";
 import { RunTimeTaskState } from "@/lib/state/task-runtime";
 
+const POLL_INTERVAL_MS = 3000;
+
 type UiStatus = "pending" | "running" | "completed" | "failed";
 
 function mapTaskStatus(status: string): UiStatus {
@@ -20,96 +22,40 @@ export default function useTaskEvents(taskId: string | null) {
     if (!taskId) return;
     const id = taskId;
     let mounted = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
+    // Poll until the task finishes; the worker writes each step to the database.
+    async function poll() {
+      let finished = false;
 
-    async function hydrate() {
-      const data = await fetchTaskDetails(id);
-      if (!mounted) return;
+      try {
+        const data = await fetchTaskDetails(id);
+        if (!mounted) return;
 
-      setState({
-        taskId:id,
-        status: mapTaskStatus(data.status),
-        steps: data.steps.map((s) => ({
-          step: s.step,
-          status: mapTaskStatus(s.status),
-          output: s.output ?? null,
-        })),
-      });
+        const status = mapTaskStatus(data.status);
+        finished = status === "completed" || status === "failed";
+
+        setState({
+          taskId: id,
+          status,
+          steps: data.steps.map((s) => ({
+            step: s.step,
+            status: mapTaskStatus(s.status),
+            output: s.output ?? null,
+          })),
+        });
+      } catch (err) {
+        console.error(err);
+      }
+
+      if (mounted && !finished) timer = setTimeout(poll, POLL_INTERVAL_MS);
     }
 
-    hydrate();
+    poll();
 
     return () => {
       mounted = false;
-    };
-  }, [taskId]);
-
-
-  useEffect(() => {
-    if (!taskId) return;
-
-    const es = new EventSource(`/api/task/${taskId}/events`);
-
-    es.onmessage = (event) => {
-      const payload = JSON.parse(event.data);
-
-      setState((prev) => {
-        if (!prev) return prev;
-
-        // Step update
-        if (payload.type === "STEP_UPDATED") {
-          const steps = [...prev.steps];
-          const idx = payload.stepIndex;
-
-          if (steps[idx]) {
-            steps[idx] = {
-              ...steps[idx],
-              status: mapTaskStatus(payload.status),
-            };
-          }
-
-          return {
-            ...prev,
-            status: "running",
-            steps,
-          };
-        }
-
-        if (payload.type === "STEP_FAILED") {
-          return {
-            ...prev,
-            status: "failed",
-            error: payload.message,
-          };
-        }
-
-        // Final output
-        if (payload.type === "FINAL_OUTPUT") {
-          return {
-            ...prev,
-            status: "completed",
-            finalOutput: payload.content,
-          };
-        }
-
-        // Error
-        if (payload.type === "ERROR") {
-          return {
-            ...prev,
-            status: "failed",
-          };
-        }
-
-        return prev;
-      });
-    };
-
-    es.onerror = () => {
-      es.close();
-    };
-
-    return () => {
-      es.close();
+      clearTimeout(timer);
     };
   }, [taskId]);
 

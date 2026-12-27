@@ -1,4 +1,5 @@
 import { TaskStep } from "@/lib/models/task-details";
+import MarkdownOutput from "@/components/markdown-output";
 import { cn } from "@/lib/utils";
 import { CheckCircle2, Clock, FileText, Loader2, XCircle } from "lucide-react";
 
@@ -51,9 +52,9 @@ export default function StepOutput({steps}:{steps:TaskStep[]}){
             <StatusBadge status={step.status} />
           </div>
           {/* step body */}
-          <pre className="text-xs font-mono whitespace-pre-wrap text-muted-foreground leading-relaxed p-4 bg-muted/20 max-h-190 overflow-auto">
-            {step.output ?? "No output yet…"}
-          </pre>
+          <div className="p-5 bg-muted/20 max-h-190 overflow-auto">
+            <MarkdownOutput text={step.output ?? "No output yet…"} />
+          </div>
         </div>
       ))}
     </div>

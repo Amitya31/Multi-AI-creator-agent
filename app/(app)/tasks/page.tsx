@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+import MarkdownOutput from "@/components/markdown-output";
 import NewTaskDialog from "@/components/new-task-dialog";
 import { Plus, ArrowRight, Trash2, Clock, Inbox } from "lucide-react";
 
@@ -66,6 +67,27 @@ export default function TasksPage() {
     () => tasks.find((t) => t.id === selectedTaskId) ?? null,
     [tasks, selectedTaskId]
   );
+
+  const selectedTaskActive =
+    !!selectedTask && !["completed", "failed"].includes(selectedTask.status);
+
+  // Refresh the list while the selected task is still being worked on.
+  useEffect(() => {
+    if (!selectedTaskActive) return;
+    let mounted = true;
+    const timer = setInterval(async () => {
+      try {
+        const data = await fetchTasks();
+        if (mounted) setTasks(data);
+      } catch (err) {
+        console.error(err);
+      }
+    }, 3000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+    };
+  }, [selectedTaskActive]);
 
   if (loading) {
     return (
@@ -186,9 +208,10 @@ export default function TasksPage() {
 
             {/* Output */}
             <ScrollArea className="flex-1 px-6 py-4">
-              <pre className="whitespace-pre-wrap text-sm font-mono leading-relaxed text-foreground bg-muted/40 border border-border rounded-xl p-5">
-                {selectedTask.lastOutput || "No output yet."}
-              </pre>
+              <MarkdownOutput
+                text={selectedTask.lastOutput || "No output yet."}
+                className="bg-muted/40 border border-border rounded-xl p-5"
+              />
             </ScrollArea>
 
             {/* Actions */}
